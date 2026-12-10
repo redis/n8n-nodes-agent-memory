@@ -890,6 +890,7 @@ class Operations {
 				const role = this.param<string>('role', 'USER');
 				const additionalFields = this.param<{
 					createdAt?: string;
+					idempotencyKey?: string;
 					metadata?: unknown;
 					namespaceId?: string;
 				}>('additionalFields', {});
@@ -903,12 +904,13 @@ class Operations {
 				}
 				const namespaceId = optional(additionalFields.namespaceId);
 				const metadata = this.eventMetadata(additionalFields.metadata);
+				const idempotencyKey = optional(additionalFields.idempotencyKey) ?? newIdempotencyKey();
 				// The server creates the session on its first event.
 				const result = await this.request<{ event: IDataObject }>({
 					method: 'POST',
 					path: `/sessions/${encodeURIComponent(sessionId)}/events`,
 					body: {
-						idempotencyKey: newIdempotencyKey(),
+						idempotencyKey,
 						actorId: ownerId,
 						role,
 						content: [{ text }],

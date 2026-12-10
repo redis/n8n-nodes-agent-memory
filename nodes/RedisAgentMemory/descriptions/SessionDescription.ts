@@ -195,6 +195,14 @@ export const sessionFields: INodeProperties[] = [
 				description: 'When the message was said. Defaults to now.',
 			},
 			{
+				displayName: 'Idempotency Key',
+				name: 'idempotencyKey',
+				type: 'string',
+				default: '',
+				description:
+					'Lets a store with session.append hooks recognise a resent event. Give each message its own key, usually from an expression, and resend it with the same Created At. A store without hooks stores a resent event again. Leave blank for a new key on every write.',
+			},
+			{
 				displayName: 'Metadata',
 				name: 'metadata',
 				type: 'json',
