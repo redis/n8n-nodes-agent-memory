@@ -1748,6 +1748,7 @@
 </table>
 <h2 id="redis-agent-memory">Redis Agent Memory<a class="headerlink" href="#redis-agent-memory" title="Permanent link">&para;</a></h2>
 <p>Resource is <code>resource</code>, operation is <code>operation</code>. The resource values are <code>longTermMemory</code>, <code>session</code>, <code>namespace</code> and <code>summaryView</code>.</p>
+<p>On <strong>Long-Term Memory → Get</strong> and <strong>Session → Get</strong>, enable <strong>Options → Return Not Found</strong> to handle a missing record in the workflow. A Redis Agent Memory <code>404</code> with problem type <code>/errors/resource-not-found</code> returns one item, <code>{ "found": false }</code>. Use <code>$json.found === false</code> to branch in an If node. Successful reads use their normal raw or simplified output. Authentication, routing and service failures still raise errors.</p>
 <h3 id="long-term-memory">Long-Term Memory<a class="headerlink" href="#long-term-memory" title="Permanent link">&para;</a></h3>
 <h4 id="search-search">Search (<code>search</code>)<a class="headerlink" href="#search-search" title="Permanent link">&para;</a></h4>
 <p>Search a user's long-term memories by meaning.</p>
@@ -1972,6 +1973,12 @@
 <td></td>
 <td>As on Search.</td>
 </tr>
+<tr>
+<td>Options → Return Not Found</td>
+<td><code>options.returnNotFound</code></td>
+<td></td>
+<td>Default off. Return a missing memory as an item.</td>
+</tr>
 </tbody>
 </table>
 <h4 id="get-sources-getsources">Get Sources (<code>getSources</code>)<a class="headerlink" href="#get-sources-getsources" title="Permanent link">&para;</a></h4>
@@ -2153,6 +2160,12 @@
 <td><code>options.includeSummarisedEvents</code></td>
 <td></td>
 <td>Also return the older events the summary already covers.</td>
+</tr>
+<tr>
+<td>Options → Return Not Found</td>
+<td><code>options.returnNotFound</code></td>
+<td></td>
+<td>Default off. Return a missing session as an item.</td>
 </tr>
 </tbody>
 </table>
@@ -2652,7 +2665,7 @@ off.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 10, 2026 19:17:50 UTC">December 10, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 10, 2026 19:44:18 UTC">December 10, 2026</span>
   </span>
 
     
