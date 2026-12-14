@@ -104,6 +104,7 @@ export class RedisAgentChatMemory implements INodeType {
 				displayName: 'Recall Long-Term Memories',
 				name: 'recallLongTermMemories',
 				type: 'boolean',
+				required: true,
 				default: false,
 				description:
 					"Whether to search the user's long-term memories with the Recall Query on every turn and give the results to the model, before the summary and the recent turns",
@@ -112,6 +113,7 @@ export class RedisAgentChatMemory implements INodeType {
 				displayName: 'Recall Query',
 				name: 'recallQuery',
 				type: 'string',
+				required: true,
 				default: '={{ $json.chatInput }}',
 				description: 'Text to search long-term memories with. Defaults to the current message.',
 				displayOptions: {
@@ -124,6 +126,7 @@ export class RedisAgentChatMemory implements INodeType {
 				displayName: 'Recall Limit',
 				name: 'recallLimit',
 				type: 'number',
+				required: true,
 				default: 5,
 				description: 'Max number of long-term memories to recall per turn',
 				typeOptions: {
