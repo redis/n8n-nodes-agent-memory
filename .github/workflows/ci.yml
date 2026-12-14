@@ -59,3 +59,8 @@ jobs:
 
       - name: Run build
         run: 'npm run build'
+
+      # The scanner n8n's reviewers run, with warnings treated as failures.
+      # It lints the build output too, so it runs after the build.
+      - name: Scan as n8n's review does
+        run: 'npm run scan'
