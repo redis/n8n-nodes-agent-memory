@@ -1,4 +1,4 @@
-# Redis Agent Memory for n8n
+# <picture><source media="(prefers-color-scheme: dark)" srcset="icons/memory.dark.svg"><img src="icons/memory.svg" alt="" width="32" height="32" align="top"></picture> Redis Agent Memory for n8n
 
 Memory for n8n AI Agents, backed by [Redis Agent Memory](https://redis.io/docs/latest/develop/ai/context-engine/agent-memory/): session history with server-side summaries, and long-term memory that the agent can search and save.
 
@@ -34,7 +34,7 @@ Memory for n8n AI Agents, backed by [Redis Agent Memory](https://redis.io/docs/l
 
 | Dependency           | Supported versions                                                                                                        |
 |----------------------|---------------------------------------------------------------------------------------------------------------------------|
-| n8n                  | 2.42.6, tested by the end-to-end suite, and nightly on the latest release; older releases that ship `@n8n/ai-node-sdk` may work but are not tested |
+| n8n                  | 2.48.8, tested by the end-to-end suite, and nightly on the latest release; older releases that ship `@n8n/ai-node-sdk` may work but are not tested |
 | `@n8n/ai-node-sdk`   | 0.32.4+, provided by n8n                                                                                                  |
 | Redis Agent Memory   | a store on an Agent Memory service, with an API key                                                                       |
 

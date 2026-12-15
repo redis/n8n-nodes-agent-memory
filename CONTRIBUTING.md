@@ -125,7 +125,9 @@ npm run e2e:down   # stop it
 
 `npm run dev` runs n8n in a container from n8n 3.0 onward. Use
 `npx n8n-node dev --external-n8n` to attach to your own instance instead.
-`e2e:up` prints the login; the stack listens on 127.0.0.1 only.
+`e2e:up` prints the login; the stack listens on 127.0.0.1 only. Workflows in it
+reach services on your machine, such as a local Redis container, at
+`host.docker.internal`.
 
 ## Documentation
 

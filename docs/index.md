@@ -53,7 +53,7 @@ The package calls the Agent Memory REST API through n8n's own HTTP helpers, has 
 
 ### Examples
 
-- [**Example workflows**](examples.md) - six workflows to import, each built for a gap n8n users ask about: an agent with long-term memory, session lifecycle, shared memory across agents, hand-off packets and digests, tracing and correcting memories, and importing history.
+- [**Example workflows**](examples.md) - seven workflows to import, each built for a gap n8n users ask about: a Telegram support agent with Slack hand-off, an agent with long-term memory, session lifecycle, shared memory across agents, hand-off packets and digests, tracing and correcting memories, and importing history.
 
 ### Reference
 
