@@ -4,7 +4,7 @@
 
 | Dependency | Supported versions |
 |---|---|
-| n8n | 2.42.6 tested by the end-to-end suite, and nightly on the latest release; releases that ship `@n8n/ai-node-sdk` |
+| n8n | 2.48.8 tested by the end-to-end suite, and nightly on the latest release; releases that ship `@n8n/ai-node-sdk` |
 | `@n8n/ai-node-sdk` | 0.32.4 or later, provided by n8n |
 | Redis Agent Memory | a store on an Agent Memory service, with an API key |
 

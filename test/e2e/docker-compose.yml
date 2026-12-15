@@ -15,11 +15,16 @@ services:
       - '127.0.0.1:${E2E_LLM_STUB_PORT:-18080}:8080'
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:${N8N_IMAGE_TAG:-2.42.6}
+    image: docker.n8n.io/n8nio/n8n:${N8N_IMAGE_TAG:-2.48.8}
     depends_on:
       - llm-stub
     ports:
       - '127.0.0.1:${E2E_N8N_PORT:-15678}:5678'
+    # Lets workflows reach services on the host, such as a local Redis
+    # container with a published port, at host.docker.internal. Docker Desktop
+    # defines the name itself; Docker Engine on Linux needs this line.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     environment:
       N8N_ENCRYPTION_KEY: e2e-test-encryption-key
       # n8n v3 turns this default off; packages from ~/.n8n/nodes count as unverified.

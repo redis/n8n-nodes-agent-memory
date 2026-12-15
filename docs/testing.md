@@ -88,7 +88,7 @@ Before the tests, `test/e2e/global-setup.ts` calls `startStack()` in
 
 The stack has two services:
 
-- **n8n**, the stock `n8nio/n8n` image, pinned to 2.42.6 (`N8N_IMAGE_TAG`
+- **n8n**, the stock `n8nio/n8n` image, pinned to 2.48.8 (`N8N_IMAGE_TAG`
   overrides it).
 - **llm-stub** ([`test/e2e/llm-stub/server.mjs`](../test/e2e/llm-stub/server.mjs)),
   a stand-in for the OpenAI Chat Completions API. It answers
@@ -158,6 +158,11 @@ The Agent Memory credential is filled from the `AGENT_MEMORY_*` variables. If
 they are missing, the stack still starts with an empty "Agent Memory (e2e)"
 credential, which you can fill in from the editor.
 
+Workflows can reach services on your machine at `host.docker.internal`. For a
+local Redis container that publishes port 6379, use the host
+`host.docker.internal` and the port 6379 in the credential; `localhost` there
+means the n8n container itself.
+
 Things to know:
 
 - **Code changes:** run `npm run e2e:up` again. It rebuilds the package and
@@ -173,7 +178,7 @@ Things to know:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `N8N_IMAGE_TAG` | `2.42.6` | n8n image to test against |
+| `N8N_IMAGE_TAG` | `2.48.8` | n8n image to test against |
 | `E2E_N8N_PORT` | `15678` | Host port for n8n |
 | `E2E_LLM_STUB_PORT` | `18080` | Host port for the stub |
 | `E2E_KEEP_STACK` | unset | Set to `true` to leave the stack running after the tests; stop it with `npm run e2e:down` |

@@ -1,6 +1,6 @@
 # Example Workflows
 
-Six workflows in [`examples/`](https://github.com/redis/n8n-nodes-agent-memory/tree/main/examples), ready to import. Each was built for a gap that n8n users ask about most, as measured in a survey of the n8n forum, GitHub issues and 1,197 memory templates in November 2026: 86% of memory templates use a sliding window only, long-term memory is hand-built from Google Sheets and Postgres with a "Save Memory" tool the model often never calls, and the most-viewed threads ask for session resets, memory that several agents share without leaking between customers, a way to trace and correct what was learned, hand-off notes and digests, and a way to import history.
+Seven workflows in [`examples/`](https://github.com/redis/n8n-nodes-agent-memory/tree/main/examples), ready to import. Each was built for a gap that n8n users ask about most, as measured in a survey of the n8n forum, GitHub issues and 1,197 memory templates in November 2026: 86% of memory templates use a sliding window only, long-term memory is hand-built from Google Sheets and Postgres with a "Save Memory" tool the model often never calls, and the most-viewed threads ask for session resets, memory that several agents share without leaking between customers, a way to trace and correct what was learned, hand-off notes and digests, and a way to import history.
 
 ## Importing a workflow
 
@@ -13,12 +13,61 @@ The examples use a demo User ID (`demo-user` in a Set node, a webhook body, or s
 
 | Workflow | Gap it closes | Node features |
 |---|---|---|
+| [Telegram support agent with Slack hand-off](#telegram-support-agent-with-slack-hand-off) | A complete support bot: per-customer memory, commands, hand-off with a briefing, clean-up | Chat memory with recall in a shared namespace, tools, Session and Long-Term Memory → Delete, Summary View → Refresh |
 | [Agent with long-term memory](#agent-with-long-term-memory) | Facts that outlive the conversation, without a hand-built memory store | Chat memory with recall, Search and Create as tools |
 | [Session lifecycle](#session-lifecycle) | `/reset`, "forget me", expire idle sessions | Session → Get Many and Delete, Long-Term Memory → Get Many and Delete |
 | [Shared memory across agents](#shared-memory-across-agents) | Two agents on one customer, no bleed between customers | Namespace → Create, the chat memory's Namespace ID option, namespace-scoped tools |
 | [Hand-off packet and weekly digest](#hand-off-packet-and-weekly-digest) | Human-readable summaries on demand | Summary View → Create, Refresh and Get Result |
 | [Trace, correct and forget](#trace-correct-and-forget) | Audit, corrections, poisoning triage | Search with Include Sources, Session → Get, Update, Session → Get Many, delete by Session ID |
 | [Backfill history](#backfill-history) | Import a year of conversations and known facts | Session → Add Event with Created At, Long-Term Memory → Create with topics |
+
+---
+
+## Telegram support agent with Slack hand-off
+
+**File:** [`telegram-support-agent-with-memory-and-slack-handoff.json`](https://github.com/redis/n8n-nodes-agent-memory/blob/main/examples/telegram-support-agent-with-memory-and-slack-handoff.json)
+
+### The gap
+
+The other examples each show one feature behind a chat trigger. This one joins three of them (shared memory, session lifecycle, hand-off) into a support bot you can put in front of customers. It answers the problems forum posters with messaging bots report most: one session key for every user, an agent that forgets a returning customer, no way to clear a user's memory, and a human who takes over without the context.
+
+### What it does
+
+```mermaid
+flowchart LR
+    T[Telegram Trigger] --> C[Config] --> I[Identify the customer] --> W{Route the message}
+    W -->|no text, /start| R0[Reply]
+    W -->|/reset| D1["Session → Delete"] --> R1[Reply]
+    W -->|/forget| F[Delete sessions and memories<br/>by User ID] --> R2[Reply]
+    W -->|chat| A[Support agent] --> N{Needs a human?}
+    N -->|no| S[Send the reply]
+    N -->|yes| H
+    A -->|error| H
+    W -->|/human| H[Hand-off reason] --> B["Summary View → Refresh<br/>Partition"] --> K[Slack: post hand-off] --> U[Tell the customer]
+    X[Every night 03:00] --> L["Session → Get Many"] --> Y[tg- and idle 30 days] --> Z["Session → Delete"]
+```
+
+- **Config** (Set) holds the four values to change: `namespaceId`, `briefingViewId`, `slackChannelId`, `companyName`.
+- **Identify the customer** (Set) builds the **User ID** (`tg-` plus the Telegram sender ID) and the **Session ID** (`tg-` plus the chat ID) from the trigger, never from the message text.
+- **Route the message** (Switch) handles messages without text, `/start`, `/reset`, `/forget` and `/human` before the agent runs.
+- **Support agent** uses **Customer memory** (chat memory with recall on, in the shared namespace) and two tools, **Search customer memories** and **Save customer fact**, with the **User ID** pinned.
+- **Needs a human?** (IF) sends the conversation to a person when the reply carries the `[HANDOFF]` tag or is empty. The agent's error output goes the same way, so a failed model call does not leave the customer without an answer.
+- The hand-off branch refreshes this customer's briefing (Summary View → Refresh, *Partition*, **Wait For Result**), posts it to Slack with the reason and the last message, and tells the customer. If the refresh or the Slack post fails, the branch carries on.
+- `/reset` and `/forget` work as in [Session lifecycle](#session-lifecycle).
+- The nightly branch deletes sessions whose ID starts with `tg-` and that were idle for 30 days. It leaves other sessions in the store alone.
+
+### Try it
+
+1. Select the **Redis Agent Memory API**, **Telegram**, **OpenAI** and **Slack** credentials.
+2. Run **Run once: create the memory** and copy `namespaceId` and `briefingViewId` from **Copy these IDs into Config** into **Config**. Set `slackChannelId` and `companyName`.
+3. Activate the workflow. Tell the bot: *We are a team of 12 on the Pro plan and our exports fail on Mondays.*
+4. Send `/reset`, then ask: *Which plan are we on?* The agent still knows.
+5. Send `/human`. The Slack channel gets the briefing.
+6. Send `/forget`, then ask again. Nothing is left.
+
+### Make it yours
+
+Give another workflow (an email agent, a sales bot) the same namespace ID and the same User ID for a customer, and both share what is known. The bot keeps answering after a hand-off; to pause it, store a flag per customer (a Data Table, your help desk) and check it in **Route the message**. In a group chat all members share one session; restrict the trigger to private chats if you do not want that. Summary views must be enabled on the store.
 
 ---
 
@@ -74,13 +123,13 @@ Replace the Set node's constant with an expression over the trigger. Keep **User
 ```mermaid
 flowchart LR
     T[Chat Trigger] --> I[Identify the user] --> W{Route commands}
-    W -->|/reset| D1[Session → Delete] --> R1[Reply: session cleared]
-    W -->|/forget me| L1[Session → Get Many<br/>by User ID] --> X1{Any?} -->|yes| D2[Session → Delete]
+    W -->|/reset| D1["Session → Delete"] --> R1[Reply: session cleared]
+    W -->|/forget me| L1["Session → Get Many<br/>by User ID"] --> X1{Any?} -->|yes| D2["Session → Delete"]
     X1 -->|no| L2
-    D2 --> L2[Long-Term Memory → Get Many<br/>by User ID] --> X2{Any?} -->|yes| D3[Long-Term Memory → Delete] --> R2[Reply: forgotten]
+    D2 --> L2["Long-Term Memory → Get Many<br/>by User ID"] --> X2{Any?} -->|yes| D3["Long-Term Memory → Delete"] --> R2[Reply: forgotten]
     X2 -->|no| R2
     W -->|anything else| A[AI Agent]
-    N[Every night 03:00] --> L3[Session → Get Many<br/>all] --> F[Idle for 30 days] --> D4[Session → Delete]
+    N[Every night 03:00] --> L3["Session → Get Many<br/>all"] --> F[Idle for 30 days] --> D4["Session → Delete"]
 ```
 
 - **Route commands** (Switch) compares the trimmed, lower-cased message with `/reset` and `/forget me`; everything else goes to the agent.
@@ -113,8 +162,8 @@ Multi-channel and multi-agent builds (a sales bot and a support bot on the same 
 
 ```mermaid
 flowchart LR
-    S[Set up once] --> C[Namespace → Create<br/>customer-facts, Shared]
-    T[Chat Trigger] --> N[Namespace → Get Many] --> P[Pick customer-facts] --> I[Identify the customer] --> W{Which team?}
+    S[Set up once] --> C["Namespace → Create<br/>customer-facts, Shared"]
+    T[Chat Trigger] --> N["Namespace → Get Many"] --> P[Pick customer-facts] --> I[Identify the customer] --> W{Which team?}
     W -->|sales:| A1[Sales agent]
     W -->|otherwise| A2[Support agent]
     M1[Sales memory<br/>namespace set] -.-> A1
@@ -155,9 +204,9 @@ The best bot-to-human hand-off template on n8n.io (17,900 views, 39 nodes) has t
 
 ```mermaid
 flowchart LR
-    S[Set up once] --> C[Summary View → Create<br/>customer-briefing, by User, Manual]
+    S[Set up once] --> C["Summary View → Create<br/>customer-briefing, by User, Manual"]
     W[POST /webhook/handoff] --> F1[Find views] --> P1[Pick customer-briefing] --> R1[Refresh<br/>Partition, Wait For Result] --> H[Hand-off packet] --> O[Respond]
-    K[Every Monday 08:00] --> F2[Find views] --> P2[Pick customer-briefing] --> R2[Refresh<br/>Full] --> L[Session → Get Many] --> U[Known users only] --> D[One item per user] --> G[Get Result<br/>Wait For Result] --> E[Digest line] --> A[Collect all lines] --> Z[Weekly digest]
+    K[Every Monday 08:00] --> F2[Find views] --> P2[Pick customer-briefing] --> R2[Refresh<br/>Full] --> L["Session → Get Many"] --> U[Known users only] --> D[One item per user] --> G[Get Result<br/>Wait For Result] --> E[Digest line] --> A[Collect all lines] --> Z[Weekly digest]
 ```
 
 - **Set up once** → **Create the briefing view**: Summary View → Create, name `customer-briefing`, **Group By** *User*, **Output Format** *Text*, **Refresh Mode** *Manual*, with instructions for a briefing under 150 words for a human agent taking over.
@@ -207,11 +256,11 @@ Three HTTP endpoints an operator or an admin workflow can call.
 
 ```mermaid
 flowchart LR
-    W1[POST /webhook/memory/trace] --> S[Search<br/>Include Sources] --> H{Session source?} -->|yes| R[Session → Get<br/>Include Summarized Events] --> E[Evidence report] --> M[Merge] --> O1[Respond]
+    W1[POST /webhook/memory/trace] --> S[Search<br/>Include Sources] --> H{Session source?} -->|yes| R["Session → Get<br/>Include Summarized Events"] --> E[Evidence report] --> M[Merge] --> O1[Respond]
     H -->|no| N[No sources] --> M
-    W2[POST /webhook/memory/correct] --> S2[Search<br/>limit 1] --> F2{Found?} -->|yes| U[Long-Term Memory → Update] --> O2[Respond]
+    W2[POST /webhook/memory/correct] --> S2[Search<br/>limit 1] --> F2{Found?} -->|yes| U["Long-Term Memory → Update"] --> O2[Respond]
     F2 -->|no| O5[Respond: nothing matched]
-    W3[POST /webhook/memory/forget-thread] --> L1[Session → Get Many<br/>by User ID] --> P[Pick the thread] --> D1[Session → Delete] --> L[Long-Term Memory → Get Many<br/>by Session ID and User ID] --> X{Anything?} -->|yes| D2[Long-Term Memory → Delete] --> O3[Respond: count]
+    W3[POST /webhook/memory/forget-thread] --> L1["Session → Get Many<br/>by User ID"] --> P[Pick the thread] --> D1["Session → Delete"] --> L["Long-Term Memory → Get Many<br/>by Session ID and User ID"] --> X{Anything?} -->|yes| D2["Long-Term Memory → Delete"] --> O3[Respond: count]
     X -->|no| O4[Respond: 0]
 ```
 
@@ -253,8 +302,8 @@ Put the webhooks behind header or JWT authentication: they read and delete user 
 
 ```mermaid
 flowchart LR
-    R[Run once] --> C1[Past conversations<br/>sample rows] --> E[Session → Add Event<br/>with Created At] --> W[Wait 90 s] --> S[Search<br/>Include Sources]
-    R --> C2[Known facts<br/>sample rows] --> M[Long-Term Memory → Create<br/>with Topics]
+    R[Run once] --> C1[Past conversations<br/>sample rows] --> E["Session → Add Event<br/>with Created At"] --> W[Wait 90 s] --> S[Search<br/>Include Sources]
+    R --> C2[Known facts<br/>sample rows] --> M["Long-Term Memory → Create<br/>with Topics"]
 ```
 
 - **Past conversations (sample rows)** (Code) yields six rows of two old conversations: `sessionId`, `userId`, `role`, `text`, `createdAt`.

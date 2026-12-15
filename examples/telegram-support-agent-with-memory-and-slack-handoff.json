@@ -1,0 +1,1250 @@
+{
+	"name": "Telegram support agent with customer memory and Slack hand-off (Redis Agent Memory)",
+	"nodes": [
+		{
+			"parameters": {
+				"content": "## Telegram support agent that remembers customers and hands off to Slack\n\n### How it works\nA customer writes to your Telegram bot, their `Telegram ID` becoming the `User ID`, so each customer has their own memory. The agent then answers recalling memories with the _Redis Agent Memory_: the chat history, including facts recalled from earlier conversations (plan, team size, open issues). When the user types `/human`, when the agent cannot answer, or when the model call fails, the workflow posts a summarized briefing on the customer to Slack and tells the customer a colleague is taking over. Every night it deletes this bot's sessions that were idle for 30 days.\n\n\n### Prerequisites\n1. **Redis Agent Memory** API key - get one at the [Agent memory page](https://cloud.redis.io/#/iris/agent-memory)\n2. **Telegram** API key - contact the @BotFather account in Telegram\n3. **Slack** API key - generate a _bot token_ following the steps in the [guide](https://docs.slack.dev/authentication/tokens/#bot) \n4. **OpenAI** API key\n\n\n### Setup\n1. Set up all the keys from the prerequisites as node configurations.\n2. Run _One-time setup_ and copy the two IDs from the last node\n3. Paste them into **Config** , add  `slackChannelId` and `companyName`.\n4. Activate the workflow and message your bot.\n\n\n### Customization\n- Other workflows (an email agent, a sales bot) can use the same namespace ID and User ID to share what is known about a customer.\n- The bot keeps answering after a hand-off. To pause it, store a flag per customer and check it in **Route the message**.\n- Change the idle period in **Idle for 30 days**.",
+				"height": 736,
+				"width": 520
+			},
+			"id": "220919c6-b2f5-4bc5-a130-94c203c1b0f2",
+			"name": "Note: overview",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [784, -368]
+		},
+		{
+			"parameters": {
+				"content": "### 1. One-time setup\nCreates a shared namespace for customer facts and a summary view that writes one briefing per customer. Summary views must be enabled on your store.",
+				"height": 268,
+				"width": 900,
+				"color": 7
+			},
+			"id": "94910a16-a46b-4d44-ad75-ae5d644b2307",
+			"name": "Note: setup",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [1360, -368]
+		},
+		{
+			"parameters": {
+				"content": "### 2. Identify and route\nThe User ID comes from the Telegram sender, never from the message text. Commands and messages without text are handled before the agent runs.",
+				"height": 408,
+				"width": 900,
+				"color": 7
+			},
+			"id": "c9ab87ee-6b8f-458c-bce0-db254dff2f07",
+			"name": "Note: route",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [1360, -48]
+		},
+		{
+			"parameters": {
+				"content": "### 3. Answer with memory\nThe chat memory recalls the customer's long-term facts on every turn. The agent ends its reply with `[HANDOFF]` when it cannot help; that tag, an empty reply, or a failed model call all go to a human.",
+				"height": 560,
+				"width": 980,
+				"color": 7
+			},
+			"id": "6db2bdd3-adec-4964-840e-24d6244631f3",
+			"name": "Note: agent",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [2336, 208]
+		},
+		{
+			"parameters": {
+				"content": "### 4. Hand off to a human\nRefreshes this customer's briefing and posts it to Slack with the reason and the last message. If the briefing fails, the hand-off still goes out without it.",
+				"height": 560,
+				"width": 960,
+				"color": 7
+			},
+			"id": "cff302dc-3bee-4b3c-b4bf-4ec823d3e2d3",
+			"name": "Note: handoff",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [3360, 208]
+		},
+		{
+			"parameters": {
+				"content": "### 5. Customer commands\n`/reset` deletes the current session and keeps long-term facts. `/forget` deletes every session and memory stored for this User ID.",
+				"height": 520,
+				"width": 1980,
+				"color": 7
+			},
+			"id": "cf56edbd-4e8e-45aa-96a5-260b85f4100e",
+			"name": "Note: commands",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [2336, -368]
+		},
+		{
+			"parameters": {
+				"content": "### 6. Nightly clean-up\nDeletes sessions of this bot (IDs that start with `tg-`) that have been idle for 30 days. Other sessions in the store are left alone.",
+				"height": 224,
+				"width": 980,
+				"color": 7
+			},
+			"id": "fcff97c2-4161-420e-9495-41f71f3e935f",
+			"name": "Note: cleanup",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [2336, 800]
+		},
+		{
+			"parameters": {},
+			"id": "46e6f69f-f015-43d3-8124-e7dd8713c419",
+			"name": "Run once: create the memory",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [1408, -272]
+		},
+		{
+			"parameters": {
+				"resource": "namespace",
+				"operation": "create",
+				"name": "support-customers",
+				"additionalFields": {}
+			},
+			"id": "2b9cd81d-67ac-42cd-9172-21de32885fd3",
+			"name": "Create the shared namespace",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [1648, -272]
+		},
+		{
+			"parameters": {
+				"resource": "summaryView",
+				"operation": "create",
+				"name": "support-customer-briefing",
+				"instructions": "Write a briefing for a support colleague taking over this customer: who they are, their plan and setup, open issues, and what they last asked for. Plain prose, under 120 words. Say so if little is known.",
+				"additionalFields": {
+					"namespaceId": "={{ $json.namespaceId }}"
+				}
+			},
+			"id": "4cbb7e40-5bd8-4dab-9062-d9f3bdcf34b6",
+			"name": "Create the briefing view",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [1888, -272]
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "ns",
+							"name": "namespaceId",
+							"value": "={{ $('Create the shared namespace').item.json.namespaceId }}",
+							"type": "string"
+						},
+						{
+							"id": "view",
+							"name": "briefingViewId",
+							"value": "={{ $json.viewId }}",
+							"type": "string"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "a3f57e43-f271-4096-aabe-f87a0f137d42",
+			"name": "Copy these IDs into Config",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [2128, -272]
+		},
+		{
+			"parameters": {
+				"updates": ["message"],
+				"additionalFields": {}
+			},
+			"id": "6cd2fe9a-f32f-4f58-9770-9ad5ef6e3fc2",
+			"name": "Telegram message received",
+			"type": "n8n-nodes-base.telegramTrigger",
+			"typeVersion": 1.2,
+			"position": [1408, 128],
+			"webhookId": "afe5a118-b290-4e47-9b7a-3a66cd0586bb"
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "ns",
+							"name": "namespaceId",
+							"value": "REPLACE_WITH_NAMESPACE_ID",
+							"type": "string"
+						},
+						{
+							"id": "view",
+							"name": "briefingViewId",
+							"value": "REPLACE_WITH_BRIEFING_VIEW_ID",
+							"type": "string"
+						},
+						{
+							"id": "slack",
+							"name": "slackChannelId",
+							"value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+							"type": "string"
+						},
+						{
+							"id": "company",
+							"name": "companyName",
+							"value": "Acme",
+							"type": "string"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "96153f9e-566d-400c-b4ef-3a9fcc1cdf00",
+			"name": "Config",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [1632, 128]
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "user",
+							"name": "userId",
+							"value": "=tg-{{ $('Telegram message received').item.json.message.from.id }}",
+							"type": "string"
+						},
+						{
+							"id": "session",
+							"name": "sessionId",
+							"value": "=tg-{{ $('Telegram message received').item.json.message.chat.id }}",
+							"type": "string"
+						},
+						{
+							"id": "chat",
+							"name": "chatId",
+							"value": "={{ $('Telegram message received').item.json.message.chat.id }}",
+							"type": "string"
+						},
+						{
+							"id": "name",
+							"name": "customerName",
+							"value": "={{ [$('Telegram message received').item.json.message.from.first_name, $('Telegram message received').item.json.message.from.last_name].filter(Boolean).join(' ') || 'Unknown' }}",
+							"type": "string"
+						},
+						{
+							"id": "text",
+							"name": "text",
+							"value": "={{ ($('Telegram message received').item.json.message.text ?? '').trim() }}",
+							"type": "string"
+						}
+					]
+				},
+				"includeOtherFields": true,
+				"options": {}
+			},
+			"id": "ebd581ab-262b-4e22-8b22-1464f7d73a79",
+			"name": "Identify the customer",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [1840, 128]
+		},
+		{
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": false,
+									"leftValue": "",
+									"typeValidation": "loose",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "no-text",
+										"leftValue": "={{ $json.text }}",
+										"rightValue": "",
+										"operator": {
+											"type": "string",
+											"operation": "empty",
+											"singleValue": true
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "no text"
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": false,
+									"leftValue": "",
+									"typeValidation": "loose",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "start",
+										"leftValue": "={{ $json.text.toLowerCase() }}",
+										"rightValue": "/start",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "start"
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": false,
+									"leftValue": "",
+									"typeValidation": "loose",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "reset",
+										"leftValue": "={{ $json.text.toLowerCase() }}",
+										"rightValue": "/reset",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "reset"
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": false,
+									"leftValue": "",
+									"typeValidation": "loose",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "forget",
+										"leftValue": "={{ $json.text.toLowerCase() }}",
+										"rightValue": "/forget",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "forget"
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": false,
+									"leftValue": "",
+									"typeValidation": "loose",
+									"version": 2
+								},
+								"conditions": [
+									{
+										"id": "human",
+										"leftValue": "={{ $json.text.toLowerCase() }}",
+										"rightValue": "/human",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										}
+									}
+								],
+								"combinator": "and"
+							},
+							"renameOutput": true,
+							"outputKey": "human"
+						}
+					]
+				},
+				"options": {
+					"fallbackOutput": "extra",
+					"renameFallbackOutput": "chat"
+				}
+			},
+			"id": "f6f461b8-eeac-42e9-8f35-e5273d7846ca",
+			"name": "Route the message",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [2064, 64]
+		},
+		{
+			"parameters": {
+				"promptType": "define",
+				"text": "={{ $json.text }}",
+				"options": {
+					"systemMessage": "=You are the support assistant of {{ $json.companyName }}, talking to a customer on Telegram. Their Telegram display name is {{ $json.customerName }}; they may introduce themselves by another name, and that is fine.\n\nFacts this customer shared in earlier conversations are recalled for you at the start of each turn. Use them, and do not ask again for what you already know. When a question depends on history you do not see, use the Search customer memories tool. When the customer states a lasting fact (plan, team size, setup, a decision, an open issue), save it in one sentence with the Save customer fact tool.\n\nAnswer in plain text without Markdown, in a few sentences. You know only what is in this conversation and in the customer's memories; you have no access to the company's documentation, systems or accounts. Do not invent prices, policies, features, links or account details. If the answer needs information you do not have, or the customer is upset or asks for a person, reply with one short sentence and end it with the tag [HANDOFF]."
+				}
+			},
+			"id": "bd7880db-1167-480a-a3cd-dc8ab004ffc0",
+			"name": "Support agent",
+			"type": "@n8n/n8n-nodes-langchain.agent",
+			"typeVersion": 3.1,
+			"position": [2640, 368],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"model": {
+					"__rl": true,
+					"mode": "id",
+					"value": "gpt-4o-mini"
+				},
+				"options": {}
+			},
+			"id": "29da0aca-30d3-4332-8c15-d76685f22570",
+			"name": "OpenAI Chat Model",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.2,
+			"position": [2464, 592]
+		},
+		{
+			"parameters": {
+				"ownerId": "={{ $json.userId }}",
+				"recallLongTermMemories": true,
+				"recallQuery": "={{ $json.text }}",
+				"options": {
+					"namespaceId": "={{ $json.namespaceId }}"
+				}
+			},
+			"id": "92daef05-7577-44d1-9228-bb124014421b",
+			"name": "Customer memory",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentChatMemory",
+			"typeVersion": 1,
+			"position": [2640, 592]
+		},
+		{
+			"parameters": {
+				"descriptionType": "manual",
+				"toolDescription": "Search what this customer said in earlier conversations: plan, team size, setup, decisions, open issues.",
+				"query": "={{ $fromAI('query', 'What to look for in the customer\\'s memories', 'string') }}",
+				"ownerId": "={{ $('Identify the customer').first().json.userId }}",
+				"limit": 5,
+				"options": {
+					"namespaceId": "={{ $('Identify the customer').first().json.namespaceId }}"
+				}
+			},
+			"id": "22e98a48-bcfe-47be-a165-706b7d1843bd",
+			"name": "Search customer memories",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemoryTool",
+			"typeVersion": 1,
+			"position": [2816, 592]
+		},
+		{
+			"parameters": {
+				"descriptionType": "manual",
+				"toolDescription": "Remember one lasting fact about this customer, in one sentence: plan, team size, setup, a decision or an open issue.",
+				"operation": "create",
+				"ownerId": "={{ $('Identify the customer').first().json.userId }}",
+				"text": "={{ $fromAI('text', 'The fact to remember, in one sentence', 'string') }}",
+				"additionalFields": {
+					"namespaceId": "={{ $('Identify the customer').first().json.namespaceId }}"
+				}
+			},
+			"id": "83029329-c5aa-4266-b4de-21c7af5e5e8a",
+			"name": "Save customer fact",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemoryTool",
+			"typeVersion": 1,
+			"position": [2992, 592]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "tag",
+							"leftValue": "={{ $json.output ?? '' }}",
+							"rightValue": "[HANDOFF]",
+							"operator": {
+								"type": "string",
+								"operation": "contains"
+							}
+						},
+						{
+							"id": "empty",
+							"leftValue": "={{ ($json.output ?? '').trim() }}",
+							"rightValue": "",
+							"operator": {
+								"type": "string",
+								"operation": "empty",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "or"
+				},
+				"options": {}
+			},
+			"id": "b981c554-1304-4a0e-9d0c-952ff8cd7995",
+			"name": "Needs a human?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [3024, 368]
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "={{ $json.output }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "15fe9a4f-c13f-4887-891d-ce86fdb9654b",
+			"name": "Send the reply",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [3168, 576],
+			"webhookId": "1cb16c92-8116-45ed-ac07-7ca564372771"
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "reason",
+							"name": "reason",
+							"value": "={{ $json.error ? 'The assistant failed to answer' : ($json.output !== undefined ? 'The assistant could not help' : 'The customer asked for a human') }}",
+							"type": "string"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "76bb20dd-e37c-4d53-9636-f74eddff3802",
+			"name": "Hand-off reason",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [3424, 368]
+		},
+		{
+			"parameters": {
+				"resource": "summaryView",
+				"operation": "refresh",
+				"viewId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('Identify the customer').first().json.briefingViewId }}"
+				},
+				"group": {
+					"ownerId": "={{ $('Identify the customer').first().json.userId }}"
+				},
+				"waitForResult": true
+			},
+			"id": "eb3aa6e8-4053-4f54-8a38-4c3cfdf8d409",
+			"name": "Refresh this customer's briefing",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [3632, 368],
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"select": "channel",
+				"channelId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $('Identify the customer').first().json.slackChannelId }}"
+				},
+				"text": "=:raising_hand: *Hand-off: {{ $('Identify the customer').first().json.customerName }}* (Telegram chat {{ $('Identify the customer').first().json.chatId }})\n*Why:* {{ $('Hand-off reason').first().json.reason }}\n*Last message:* {{ $('Identify the customer').first().json.text }}\n*What we know:*\n{{ $json.text ?? 'No briefing is available for this customer yet.' }}",
+				"otherOptions": {
+					"includeLinkToWorkflow": false
+				}
+			},
+			"id": "32549b74-f220-47fb-81b9-680655002b60",
+			"name": "Post the hand-off to Slack",
+			"type": "n8n-nodes-base.slack",
+			"typeVersion": 2.3,
+			"position": [3856, 368],
+			"webhookId": "113e6b20-8fc9-4d90-8b3f-da38fda82775",
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "I have passed this to a colleague. They have the details of our conversation and will reply here.",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "44fe5fa3-35d1-4aa9-ada1-25ecab1c8e20",
+			"name": "Tell the customer a colleague takes over",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [4080, 368],
+			"webhookId": "58ef6267-82e6-4ba1-9e72-20f3c089e46c"
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "I can only read text messages for now. Please type your question.",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "de5baae2-1430-4dc9-8a18-198c6dab57fd",
+			"name": "Reply: text only",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [2400, -256],
+			"webhookId": "b13564a6-044e-4088-b0f5-3c3aac5553b4"
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "=Hi {{ $json.customerName }}, I am the {{ $json.companyName }} support assistant. Ask me anything.\n\n/human - talk to a person\n/reset - start a new conversation\n/forget - delete everything I know about you",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "e4567904-76ff-4abf-94dc-d78be0696a3a",
+			"name": "Reply: welcome",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [2400, -48],
+			"webhookId": "6ee76f89-bb2b-4c30-b7c2-1b4049a9e003"
+		},
+		{
+			"parameters": {
+				"resource": "session",
+				"operation": "delete",
+				"sessionId": "={{ $json.sessionId }}"
+			},
+			"id": "eab5a4bc-2d7a-4865-88e1-7dcae519c940",
+			"name": "Delete this session",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [2640, -256]
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "Conversation cleared. I still remember what you told me about yourself; send /forget to delete that as well.",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "9d65c1a5-a844-4bff-9a27-1570aaec92cf",
+			"name": "Reply: conversation cleared",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [2864, -256],
+			"webhookId": "627eb2f4-6136-4303-88b9-c6f05651f011"
+		},
+		{
+			"parameters": {
+				"resource": "session",
+				"operation": "getAll",
+				"returnAll": true,
+				"filters": {
+					"ownerId": "={{ $json.userId }}"
+				}
+			},
+			"id": "91bdbd6b-6270-4c7a-9851-15c4a0007ebf",
+			"name": "List my sessions",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [2640, -48],
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "has-session",
+							"leftValue": "={{ $json.sessionId }}",
+							"rightValue": "",
+							"operator": {
+								"type": "string",
+								"operation": "exists",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "350149d3-322b-49d1-aabe-44f1d0090d23",
+			"name": "Any sessions?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [2864, -48]
+		},
+		{
+			"parameters": {
+				"resource": "session",
+				"operation": "delete",
+				"sessionId": "={{ $json.sessionId }}"
+			},
+			"id": "b3806dfb-784a-4f33-b846-c52dff573228",
+			"name": "Delete session",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [3088, -160]
+		},
+		{
+			"parameters": {
+				"operation": "getAll",
+				"returnAll": true,
+				"filters": {
+					"ownerId": "={{ $('Identify the customer').first().json.userId }}"
+				}
+			},
+			"id": "1e7cbbad-9df1-47a4-8943-f7004d9cd18b",
+			"name": "List my memories",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [3296, -32],
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "has-memory",
+							"leftValue": "={{ $json.memoryId }}",
+							"rightValue": "",
+							"operator": {
+								"type": "string",
+								"operation": "exists",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "38de9901-54a5-47a9-a0c1-4e8601dfa0f4",
+			"name": "Any memories?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [3520, -32]
+		},
+		{
+			"parameters": {
+				"operation": "delete",
+				"memoryId": "={{ $json.memoryId }}"
+			},
+			"id": "ecc76967-ab06-4599-a484-2dd8b8f20428",
+			"name": "Delete memory",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [3744, -160]
+		},
+		{
+			"parameters": {
+				"chatId": "={{ $('Identify the customer').first().json.chatId }}",
+				"text": "Done. Your conversations and everything I had learned about you are deleted.",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"id": "68030ae3-f250-4feb-be5b-2a6a85506b6e",
+			"name": "Reply: forgotten",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [3952, -16],
+			"executeOnce": true,
+			"webhookId": "8001a2e1-88a4-411a-b2a0-f3d3d5baebab"
+		},
+		{
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"triggerAtHour": 3
+						}
+					]
+				}
+			},
+			"id": "6164d869-002e-4423-b0c2-cadaf53d84d4",
+			"name": "Every night at 03:00",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.2,
+			"position": [2416, 880]
+		},
+		{
+			"parameters": {
+				"resource": "session",
+				"operation": "getAll",
+				"returnAll": true,
+				"filters": {}
+			},
+			"id": "834bee88-b322-4447-a2b9-23071b346261",
+			"name": "List all sessions",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [2640, 880]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "ours",
+							"leftValue": "={{ $json.sessionId }}",
+							"rightValue": "tg-",
+							"operator": {
+								"type": "string",
+								"operation": "startsWith"
+							}
+						},
+						{
+							"id": "idle",
+							"leftValue": "={{ $json.updatedAt ?? $json.createdAt }}",
+							"rightValue": "={{ $now.minus({ days: 30 }).toISO() }}",
+							"operator": {
+								"type": "dateTime",
+								"operation": "before"
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "7e12b547-06f6-4140-9536-6721243d62e0",
+			"name": "Idle for 30 days",
+			"type": "n8n-nodes-base.filter",
+			"typeVersion": 2.2,
+			"position": [2848, 880]
+		},
+		{
+			"parameters": {
+				"resource": "session",
+				"operation": "delete",
+				"sessionId": "={{ $json.sessionId }}"
+			},
+			"id": "ec29dbd4-f8d0-4a74-9f42-ecebed980450",
+			"name": "Delete idle session",
+			"type": "@redis/n8n-nodes-agent-memory.redisAgentMemory",
+			"typeVersion": 1,
+			"position": [3072, 880]
+		},
+		{
+			"parameters": {
+				"content": "Send these to the bot in this order. Each one takes a different branch, and all but the last two were run in the verification.\n\n| # | Send this | Branch | What you should see |\n| --- | --- | --- | --- |\n| 1 | `/start` | Welcome | A greeting with the three commands |\n| 2 | `We are a team of 12 on the Pro plan and our exports fail on Mondays.` | Agent, saves facts | A reply that confirms what it noted |\n| 3 | `/reset` | Clear the conversation | \"Conversation cleared. I still remember what you told me about yourself…\" |\n| 4 | `Which plan are we on?` | Agent, recall after reset | \"You are on the Pro plan with a team of 12 people.\" |\n| 5 | `What did I say goes wrong on Mondays?` | Agent, recall plus history | \"Your exports fail on Mondays.\" |\n| 6 | `Do you have a status page?` | Agent cannot answer, hands off | \"I have passed this to a colleague…\" and a Slack post with reason \"The assistant could not help\" |\n| 7 | `/human` | Customer asks for a person | The same Telegram message, and a Slack post with the briefing: team of 12, Pro plan, exports fail on Mondays |\n| 8 | `/forget` | Delete everything | \"Done. Your conversations and everything I had learned about you are deleted.\" |\n| 9 | `Which plan are we on?` | Agent, nothing known | The agent asks you to remind it |\n\nTwo notes on running them:\n\n- With the pinned trigger, put each line into `message.text` in the pinned data and click **Execute workflow**.\n- Rows 5 and 6 give the stated result only after you set **Recall Query** to `{{ $json.text }}` in **Customer memory**. Without it the agent may still answer, but only when it chooses to call the search tool.",
+				"height": 624,
+				"width": 1472,
+				"color": 4
+			},
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [784, 400],
+			"id": "d5a762a6-f1a4-4a63-8fc2-dde34c4706bd",
+			"name": "Sticky Note"
+		}
+	],
+	"pinData": {},
+	"connections": {
+		"Run once: create the memory": {
+			"main": [
+				[
+					{
+						"node": "Create the shared namespace",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Create the shared namespace": {
+			"main": [
+				[
+					{
+						"node": "Create the briefing view",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Create the briefing view": {
+			"main": [
+				[
+					{
+						"node": "Copy these IDs into Config",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram message received": {
+			"main": [
+				[
+					{
+						"node": "Config",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Config": {
+			"main": [
+				[
+					{
+						"node": "Identify the customer",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Identify the customer": {
+			"main": [
+				[
+					{
+						"node": "Route the message",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Route the message": {
+			"main": [
+				[
+					{
+						"node": "Reply: text only",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Reply: welcome",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Delete this session",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "List my sessions",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Hand-off reason",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Support agent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"OpenAI Chat Model": {
+			"ai_languageModel": [
+				[
+					{
+						"node": "Support agent",
+						"type": "ai_languageModel",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Customer memory": {
+			"ai_memory": [
+				[
+					{
+						"node": "Support agent",
+						"type": "ai_memory",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Search customer memories": {
+			"ai_tool": [
+				[
+					{
+						"node": "Support agent",
+						"type": "ai_tool",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Save customer fact": {
+			"ai_tool": [
+				[
+					{
+						"node": "Support agent",
+						"type": "ai_tool",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Support agent": {
+			"main": [
+				[
+					{
+						"node": "Needs a human?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Hand-off reason",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Needs a human?": {
+			"main": [
+				[
+					{
+						"node": "Hand-off reason",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Send the reply",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Hand-off reason": {
+			"main": [
+				[
+					{
+						"node": "Refresh this customer's briefing",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Refresh this customer's briefing": {
+			"main": [
+				[
+					{
+						"node": "Post the hand-off to Slack",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Post the hand-off to Slack": {
+			"main": [
+				[
+					{
+						"node": "Tell the customer a colleague takes over",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Delete this session": {
+			"main": [
+				[
+					{
+						"node": "Reply: conversation cleared",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"List my sessions": {
+			"main": [
+				[
+					{
+						"node": "Any sessions?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Any sessions?": {
+			"main": [
+				[
+					{
+						"node": "Delete session",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "List my memories",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Delete session": {
+			"main": [
+				[
+					{
+						"node": "List my memories",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"List my memories": {
+			"main": [
+				[
+					{
+						"node": "Any memories?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Any memories?": {
+			"main": [
+				[
+					{
+						"node": "Delete memory",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Reply: forgotten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Delete memory": {
+			"main": [
+				[
+					{
+						"node": "Reply: forgotten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Every night at 03:00": {
+			"main": [
+				[
+					{
+						"node": "List all sessions",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"List all sessions": {
+			"main": [
+				[
+					{
+						"node": "Idle for 30 days",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Idle for 30 days": {
+			"main": [
+				[
+					{
+						"node": "Delete idle session",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	},
+	"active": false,
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate"
+	},
+	"versionId": "c113c995-acc9-483e-9fd7-4f8337fc9440",
+	"meta": {
+		"templateCredsSetupCompleted": true,
+		"instanceId": "b09bd53050841eab8b825863a4e8a9d3ddfc944f95260fa4b066e3a6183f8dad"
+	},
+	"nodeGroups": [],
+	"id": "Cz2aHHYqr0hJOI2e",
+	"tags": []
+}
