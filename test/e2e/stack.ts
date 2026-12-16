@@ -72,6 +72,18 @@ function stageFixtures(): void {
 	writeFileSync(resolve(fixtures, 'credentials.json'), JSON.stringify(credentials, null, 2));
 }
 
+/** Starts the stack and waits for n8n; on failure, prints the n8n logs and removes the stack. */
+async function upAndWait(options: Parameters<typeof waitForN8n>[0]): Promise<void> {
+	compose(['up', '--detach']);
+	try {
+		await waitForN8n(options);
+	} catch (error) {
+		console.error(compose(['logs', '--no-color', 'n8n'], { quiet: true }));
+		compose(['down', '--volumes'], { quiet: true });
+		throw error;
+	}
+}
+
 /**
  * Builds the package and starts a fresh stack: any running stack and its data
  * are removed first, then n8n is seeded with the fixtures and started.
@@ -82,7 +94,11 @@ export async function startStack(): Promise<void> {
 	stageFixtures();
 
 	compose(['down', '--volumes', '--remove-orphans'], { quiet: true });
-	// Seed before the server starts: n8n registers webhooks only at startup.
+	// From n8n 3, only the server creates the database's encryption key, and
+	// the import commands fail without it. Start n8n once to create the key.
+	await upAndWait({ webhook: false });
+	compose(['stop', 'n8n'], { quiet: true });
+	// Seed while the server is stopped: n8n registers webhooks only at startup.
 	compose([
 		'run',
 		'--rm',
@@ -104,15 +120,7 @@ export async function startStack(): Promise<void> {
 	for (const id of fixtureWorkflowIds()) {
 		compose(['run', '--rm', '--no-deps', 'n8n', 'publish:workflow', `--id=${id}`]);
 	}
-	compose(['up', '--detach']);
-
-	try {
-		await waitForN8n();
-	} catch (error) {
-		console.error(compose(['logs', '--no-color', 'n8n'], { quiet: true }));
-		compose(['down', '--volumes'], { quiet: true });
-		throw error;
-	}
+	await upAndWait({});
 }
 
 /** Saves the container logs to .work/docker-compose.log, then removes the stack and its data. */

@@ -42,13 +42,20 @@ async function sleep(ms: number): Promise<void> {
 	await new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 }
 
-/** Polls until n8n is ready and the chat workflow's webhook is registered. */
-export async function waitForN8n(timeoutMs = 180_000): Promise<void> {
+/**
+ * Polls until n8n is ready and the chat workflow's webhook is registered.
+ * With `webhook: false`, it waits only for n8n to be ready.
+ */
+export async function waitForN8n({
+	timeoutMs = 180_000,
+	webhook = true,
+}: { timeoutMs?: number; webhook?: boolean } = {}): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	let lastState = 'not started';
 	while (Date.now() < deadline) {
 		try {
 			const ready = await fetch(`${N8N_URL}/healthz/readiness`);
+			if (ready.ok && !webhook) return;
 			if (ready.ok) {
 				// An unknown action is answered by the trigger once its webhook is live.
 				const probe = await fetch(`${N8N_URL}/webhook/${CHAT_WEBHOOK_PATH}`, {
