@@ -79,12 +79,15 @@ Before the tests, `test/e2e/global-setup.ts` calls `startStack()` in
    real install, and `@n8n/ai-node-sdk` comes from n8n.
 2. Writes `test/e2e/.work/fixtures/credentials.json` from the variables above,
    plus an OpenAI credential that points at the stub.
-3. Seeds n8n with its CLI, before the server starts:
+3. Starts the stack in [`test/e2e/docker-compose.yml`](../test/e2e/docker-compose.yml)
+   once, waits until n8n is ready, and stops n8n. From n8n 3, only the server
+   creates the database's encryption key, and the import commands fail without
+   it.
+4. Seeds n8n with its CLI while the server is stopped:
    `n8n import:credentials`, `n8n import:workflow`, then
    `n8n publish:workflow` for each workflow. n8n registers webhooks only at
    startup.
-4. Starts the stack in [`test/e2e/docker-compose.yml`](../test/e2e/docker-compose.yml)
-   and waits until the chat webhook answers.
+5. Starts n8n again and waits until the chat webhook answers.
 
 The stack has two services:
 
